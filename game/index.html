@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo Rack — rhyme words from the rack</title>
+<style>
+  :root {
+    --paper: #fdf6e3; --ink: #2b2118; --muted: #6b5d4f;
+    --tile: #f4e3b2; --tile-edge: #c9a86a; --accent: #b3541e;
+    --good: #2e7d32; --bad: #c62828; --panel: #fffaf0; --line: #e0d3b3;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--paper); color: var(--ink);
+    font-family: Georgia, 'Times New Roman', serif; }
+  body { display: flex; justify-content: center; }
+  #app { width: 100%; max-width: 880px; padding: 18px 22px 28px; }
+  h1 { font-size: 44px; margin: 6px 0 2px; letter-spacing: 1px; }
+  h1 .echo { color: var(--accent); }
+  .tagline { font-size: 19px; color: var(--muted); margin: 0 0 14px; font-style: italic; }
+  .panel { background: var(--panel); border: 2px solid var(--line); border-radius: 14px;
+    padding: 16px 20px; margin: 12px 0; }
+  .twist { font-size: 22px; line-height: 1.4; margin: 4px 0 10px; }
+  .twist b { color: var(--accent); }
+  .rules { font-size: 17px; line-height: 1.55; margin: 8px 0; padding-left: 22px; }
+  .rules li { margin: 5px 0; }
+  .controls { font-size: 15px; color: var(--muted); line-height: 1.5; }
+  button.big { font-family: inherit; font-size: 21px; font-weight: bold; background: var(--accent);
+    color: #fff; border: none; border-radius: 10px; padding: 13px 34px; cursor: pointer; margin-top: 8px; }
+  button.big:hover { filter: brightness(1.1); }
+  .hud { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; font-size: 18px; }
+  .hud b { font-size: 20px; }
+  .timer { margin: 10px 0 4px; }
+  .timer-track { height: 14px; background: #e8dcc0; border-radius: 7px; overflow: hidden; }
+  .timer-bar { height: 100%; background: var(--good); width: 100%; transition: width .2s linear; }
+  .timer-bar.low { background: var(--bad); }
+  .timer-text { font-size: 15px; color: var(--muted); }
+  .target { text-align: center; margin: 8px 0 2px; }
+  .target .label { font-size: 16px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .target .word { font-size: 58px; font-weight: bold; letter-spacing: 6px; color: var(--accent); line-height: 1.1; }
+  .guess-row { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 12px 0; }
+  #guess-word { font-size: 34px; font-weight: bold; letter-spacing: 5px; min-width: 220px; min-height: 44px;
+    text-align: center; border-bottom: 3px solid var(--tile-edge); cursor: pointer; padding-bottom: 2px; }
+  button.action { font-family: inherit; font-size: 17px; padding: 9px 16px; border-radius: 9px;
+    border: 2px solid var(--tile-edge); background: var(--tile); cursor: pointer; }
+  button.action:disabled { opacity: .45; cursor: default; }
+  button.action.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: bold; }
+  .rack { display: flex; gap: 10px; justify-content: center; margin: 14px 0 6px; flex-wrap: wrap; }
+  .tile { font-family: inherit; font-size: 30px; font-weight: bold; width: 62px; height: 62px;
+    border-radius: 10px; border: 2px solid var(--tile-edge); background: var(--tile); cursor: pointer;
+    box-shadow: 0 3px 0 var(--tile-edge); }
+  .tile:hover:not(:disabled) { transform: translateY(-2px); }
+  .tile:disabled { opacity: .35; cursor: default; box-shadow: none; }
+  .rack-hint { text-align: center; font-size: 14px; color: var(--muted); margin: 2px 0 8px; }
+  .message { font-size: 19px; min-height: 28px; margin: 8px 0; text-align: center; }
+  .message.good { color: var(--good); font-weight: bold; }
+  .message.bad { color: var(--bad); font-weight: bold; }
+  .message.info { color: var(--muted); }
+  .found-box { margin-top: 6px; }
+  .found-box h3 { margin: 4px 0 8px; font-size: 18px; }
+  #found-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  #found-list li { font-size: 19px; }
+  #found-list li.found { color: var(--good); font-weight: bold; }
+  #found-list li.missing { color: #b7a98c; letter-spacing: 3px; }
+  .end-score { font-size: 64px; font-weight: bold; color: var(--accent); text-align: center; line-height: 1; margin: 6px 0; }
+  .end-rank { font-size: 30px; font-weight: bold; text-align: center; margin: 8px 0 2px; }
+  .end-blurb { font-size: 18px; color: var(--muted); text-align: center; font-style: italic; }
+  .end-stats { font-size: 19px; text-align: center; line-height: 1.7; }
+  .foot { text-align: center; font-size: 13px; color: var(--muted); margin-top: 14px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- How-to-play: the cover screen. -->
+  <section id="screen-howto">
+    <h1><span class="echo">ECHO</span> RACK</h1>
+    <p class="tagline">A rhyming word game — 12 rounds, 55 hidden rhymes.</p>
+    <div class="panel">
+      <p class="twist">The twist: every word you spell must <b>RHYME with the target</b> and be <b>built from the rack&rsquo;s letters</b>. No rack letter, no rhyme.</p>
+      <ol class="rules">
+        <li><b>Read the target</b> — e.g. <b>LIGHT</b>. Your words must rhyme with it.</li>
+        <li><b>Spell from the rack</b> — tap the 7 letter tiles, or type them. Each tile works once per word.</li>
+        <li><b>Find every rhyme</b> before the 30-second tide runs out. Find them all for a <b>PERFECT ECHO</b> time bonus.</li>
+        <li><b>A wrong guess costs 5 seconds</b> — the game tells you why it failed.</li>
+        <li><b>12 rounds.</b> Your score is the sum of every rhyme you find, plus time bonuses.</li>
+      </ol>
+      <p class="controls">Controls — keyboard: type letters, <b>Enter</b> to echo your word, <b>Backspace</b> to take a letter back. Mouse: click tiles to spell, click your guess to undo, click <b>ECHO!</b> to submit.</p>
+      <button class="big" id="start-button" type="button">▶ Start playing</button>
+    </div>
+    <p class="foot">Echo Rack — an original word game. No two rounds share a rack.</p>
+  </section>
+
+  <!-- A round in progress. -->
+  <section id="screen-play" hidden>
+    <div class="hud">
+      <span id="hud-round">Round 1 of 12</span>
+      <span><b id="hud-score">Score 0</b></span>
+      <span id="hud-found">Found 0 / 55</span>
+    </div>
+    <div class="timer">
+      <div class="timer-track"><div class="timer-bar" id="timer-bar"></div></div>
+      <span class="timer-text" id="timer-text">30s</span>
+    </div>
+    <div class="target">
+      <div class="label">Rhyme with</div>
+      <div class="word" id="target-word">LIGHT</div>
+    </div>
+    <div class="guess-row">
+      <button class="action" id="undo-button" type="button">↩ Undo</button>
+      <div id="guess-word" title="Click to take the last letter back">—</div>
+      <button class="action" id="clear-button" type="button">✕ Clear</button>
+    </div>
+    <div class="rack" id="rack"></div>
+    <p class="rack-hint">Tap tiles or type — each tile works once per word.</p>
+    <div style="text-align:center">
+      <button class="action primary" id="echo-button" type="button">ECHO! ⏎</button>
+      <button class="action" id="next-round" type="button" hidden>Next round →</button>
+    </div>
+    <p class="message info" id="message"></p>
+    <div class="panel found-box">
+      <h3>Rhymes found — <span id="found-count">0 of 2 rhymes</span></h3>
+      <ul id="found-list"></ul>
+    </div>
+  </section>
+
+  <!-- End of the game. -->
+  <section id="screen-end" hidden>
+    <h1><span class="echo">ECHO</span> RACK</h1>
+    <p class="tagline">The tide is out. Here is how you did.</p>
+    <div class="panel">
+      <div class="end-score" id="end-score">0</div>
+      <div class="end-rank" id="end-rank">ECHO ROOKIE</div>
+      <p class="end-blurb" id="end-blurb"></p>
+      <p class="end-stats">
+        <span id="end-found">0 of 55 rhymes found</span><br>
+        <span id="end-best">Best round: 0 rhymes in one round</span>
+      </p>
+      <div style="text-align:center">
+        <button class="big" id="again-button" type="button">↻ Play again</button>
+      </div>
+    </div>
+    <p class="foot">Echo Rack — 12 rounds, 55 hidden rhymes. How many can you hear?</p>
+  </section>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
